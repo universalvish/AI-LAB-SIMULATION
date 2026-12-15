@@ -1,0 +1,462 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered student, researcher, or administrator profile with subscription plan state and AI usage tracking.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in workspace header and admin directory.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google.com", "password"],
+          "description": "Authentication provider identifier.",
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "admin"],
+          "description": "Access role; client registration always assigns student.",
+          "maxLength": 16
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro_monthly"],
+          "description": "Active subscription tier.",
+          "maxLength": 20
+        },
+        "planStatus": {
+          "type": "string",
+          "enum": ["active", "inactive", "expired"],
+          "description": "Current subscription lifecycle status.",
+          "maxLength": 20
+        },
+        "planExpiresAtMs": {
+          "type": "number",
+          "description": "Epoch millisecond timestamp when the monthly plan expires (0 for free)."
+        },
+        "lastPaymentId": {
+          "type": "string",
+          "description": "Reference to latest captured payment document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "appliedGrantId": {
+          "type": "string",
+          "description": "Optional admin-issued subscription grant ID claimed by this user.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "experimentsCount": {
+          "type": "number",
+          "description": "Count of cloud-saved experiments created by the user."
+        },
+        "aiRequestsToday": {
+          "type": "number",
+          "description": "Number of AI lab generations run today."
+        },
+        "aiQuotaDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD UTC date string for daily AI quota reset.",
+          "maxLength": 16
+        },
+        "dailyAiLimitOverride": {
+          "type": "number",
+          "description": "Admin-assigned per-user daily AI request limit override (-1 uses plan default)."
+        },
+        "adminNotes": {
+          "type": "string",
+          "description": "Optional internal notes added by Admin.",
+          "maxLength": 500
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest sign-in."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "provider",
+        "role",
+        "plan",
+        "planStatus",
+        "planExpiresAtMs",
+        "experimentsCount",
+        "lastLoginAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PracticalRecord": {
+      "title": "PracticalRecord",
+      "description": "Saved science simulation practical containing LabSpec v1.0 definition and session metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "modelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["In Progress", "Completed"],
+          "maxLength": 24
+        },
+        "duration": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 5000 },
+        "dateCreated": { "type": "number" },
+        "lastModified": { "type": "number" },
+        "spec": { "type": "object" },
+        "auditLog": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ownerEmail",
+        "title",
+        "subject",
+        "modelId",
+        "status",
+        "duration",
+        "notes",
+        "dateCreated",
+        "lastModified",
+        "spec",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Razorpay or Admin-recorded subscription payment receipt.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["pro_monthly"],
+          "maxLength": 24
+        },
+        "amountInr": { "type": "number" },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"],
+          "maxLength": 8
+        },
+        "razorpayOrderId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "razorpayPaymentId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "razorpaySignature": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["captured", "failed"],
+          "maxLength": 16
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "userEmail",
+        "planId",
+        "amountInr",
+        "currency",
+        "razorpayOrderId",
+        "razorpayPaymentId",
+        "razorpaySignature",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminEntry": {
+      "title": "AdminEntry",
+      "description": "Admin allowlist mapping UID to privileged admin access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global Admin-managed AI routing, daily quota limits, feature toggles, and announcement banner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["global"],
+          "maxLength": 32
+        },
+        "createLabModel": {
+          "type": "string",
+          "enum": ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"],
+          "maxLength": 64
+        },
+        "tutorModel": {
+          "type": "string",
+          "enum": ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"],
+          "maxLength": 64
+        },
+        "freeDailyAiLimit": { "type": "number" },
+        "proDailyAiLimit": { "type": "number" },
+        "allowFreeAiCreate": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 240 },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "createLabModel",
+        "tutorModel",
+        "freeDailyAiLimit",
+        "proDailyAiLimit",
+        "allowFreeAiCreate",
+        "maintenanceMode",
+        "announcementText",
+        "updatedAt"
+      ]
+    },
+    "AccessKeyRecord": {
+      "title": "AccessKeyRecord",
+      "description": "Admin-issued scoped application access key metadata (stores SHA-256 hash only, never raw tokens).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "keyPrefix": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "keyHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "scopeUse": {
+          "type": "string",
+          "enum": ["experiment_generation", "lab_assistant", "classroom_batch", "data_export", "full_stem_suite"],
+          "maxLength": 40
+        },
+        "planTier": {
+          "type": "string",
+          "enum": ["free", "pro_monthly"],
+          "maxLength": 20
+        },
+        "dailyLimit": { "type": "number" },
+        "usageCount": { "type": "number" },
+        "assignedEmail": { "type": "string", "maxLength": 254 },
+        "active": { "type": "boolean" },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "label",
+        "keyPrefix",
+        "keyHash",
+        "scopeUse",
+        "planTier",
+        "dailyLimit",
+        "usageCount",
+        "assignedEmail",
+        "active",
+        "expiresAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubscriptionGrant": {
+      "title": "SubscriptionGrant",
+      "description": "Admin-assigned subscription grant keyed by normalized email for instant or pre-registration Pro access.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro_monthly"],
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "maxLength": 20
+        },
+        "dailyAiLimitOverride": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "grantedBy": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "email",
+        "displayName",
+        "plan",
+        "status",
+        "dailyAiLimitOverride",
+        "expiresAtMs",
+        "notes",
+        "grantedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles, AI daily counters, and subscription status."
+    },
+    "/practicals/{practicalId}": {
+      "schema": { "$ref": "#/entities/PracticalRecord" },
+      "description": "User-owned simulation practical records and LabSpec history."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Razorpay and Admin-recorded subscription payment receipts."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminEntry" },
+      "description": "Admin allowlist managed exclusively by verified primary administrator."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global platform configuration (model routing, quotas, feature switches, announcements)."
+    },
+    "/access_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/AccessKeyRecord" },
+      "description": "Admin-managed scoped access key registry storing SHA-256 hashes only."
+    },
+    "/subscription_grants/{grantId}": {
+      "schema": { "$ref": "#/entities/SubscriptionGrant" },
+      "description": "Admin-created email subscription grants claimable by verified matching user."
+    }
+  }
+}

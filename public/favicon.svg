@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#1E3A8A" />
+    </linearGradient>
+    <linearGradient id="liquidGrad" x1="20" y1="38" x2="44" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FACC15" />
+      <stop offset="100%" stop-color="#EF4444" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bgGrad)" stroke="#1E40AF" stroke-width="2" />
+  <!-- Orbital Atom Ring -->
+  <ellipse cx="32" cy="34" rx="22" ry="9" transform="rotate(-24 32 34)" stroke="#93C5FD" stroke-width="2" stroke-opacity="0.75" />
+  <ellipse cx="32" cy="34" rx="22" ry="9" transform="rotate(24 32 34)" stroke="#FDE047" stroke-width="2" stroke-opacity="0.7" />
+  <!-- Lab Flask -->
+  <path d="M26 16H38V24.5L47.8 43.2C49.2 45.9 47.2 49 44.2 49H19.8C16.8 49 14.8 45.9 16.2 43.2L26 24.5V16Z" fill="#0F172A" fill-opacity="0.4" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round" />
+  <path d="M20.5 39H43.5L45.7 43.3C46.3 44.5 45.4 46 44 46H20C18.6 46 17.7 44.5 18.3 43.3L20.5 39Z" fill="url(#liquidGrad)" />
+  <line x1="24" y1="16" x2="40" y2="16" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+  <!-- AI Synapse Spark -->
+  <path d="M32 7L34.1 11.4L38.5 13.5L34.1 15.6L32 20L29.9 15.6L25.5 13.5L29.9 11.4L32 7Z" fill="#FACC15" />
+  <!-- Orbit Nodes -->
+  <circle cx="51" cy="25" r="3" fill="#38BDF8" />
+  <circle cx="13" cy="43" r="3" fill="#FACC15" />
+</svg>

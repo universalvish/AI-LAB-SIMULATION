@@ -1,0 +1,463 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'vishvanathmokashi@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'vishvanathmokashi@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'provider', 'role',
+          'plan', 'planStatus', 'planExpiresAtMs', 'experimentsCount',
+          'lastLoginAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'provider', 'role',
+          'plan', 'planStatus', 'planExpiresAtMs', 'lastPaymentId',
+          'appliedGrantId', 'experimentsCount', 'aiRequestsToday',
+          'aiQuotaDate', 'dailyAiLimitOverride', 'adminNotes',
+          'lastLoginAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == targetUid &&
+        isValidEmail(data.email) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.provider in ['google.com', 'password'] &&
+        data.role in ['student', 'admin'] &&
+        data.plan in ['free', 'pro_monthly'] &&
+        data.planStatus in ['active', 'inactive', 'expired'] &&
+        data.planExpiresAtMs is number && data.planExpiresAtMs >= 0 &&
+        data.experimentsCount is number && data.experimentsCount >= 0 && data.experimentsCount <= 100000 &&
+        (!('lastPaymentId' in data) || isValidId(data.lastPaymentId)) &&
+        (!('appliedGrantId' in data) || isValidId(data.appliedGrantId)) &&
+        (!('aiRequestsToday' in data) || (data.aiRequestsToday is number && data.aiRequestsToday >= 0 && data.aiRequestsToday <= 100000)) &&
+        (!('aiQuotaDate' in data) || (data.aiQuotaDate is string && data.aiQuotaDate.size() <= 16)) &&
+        (!('dailyAiLimitOverride' in data) || (data.dailyAiLimitOverride is number && data.dailyAiLimitOverride >= -1 && data.dailyAiLimitOverride <= 100000)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 500)) &&
+        data.lastLoginAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSpecObject(spec) {
+      return spec is map &&
+        spec.keys().hasAll(['schemaVersion', 'labId', 'version', 'labName', 'domain', 'components', 'outputs', 'simulation']) &&
+        spec.schemaVersion == '1.0' &&
+        spec.labId is string && spec.labId.size() >= 1 && spec.labId.size() <= 80 &&
+        spec.version is int && spec.version >= 1 && spec.version <= 10000 &&
+        spec.labName is string && spec.labName.size() >= 1 && spec.labName.size() <= 160 &&
+        spec.domain is string && spec.domain.size() >= 1 && spec.domain.size() <= 40 &&
+        spec.components is list && spec.components.size() >= 1 && spec.components.size() <= 40 &&
+        spec.outputs is list && spec.outputs.size() <= 24 &&
+        spec.simulation is map &&
+        spec.simulation.modelId is string && spec.simulation.modelId.size() >= 1 && spec.simulation.modelId.size() <= 40;
+    }
+
+    function isValidPracticalRecord(data, targetId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'ownerEmail', 'title', 'subject', 'modelId',
+          'status', 'duration', 'notes', 'dateCreated', 'lastModified',
+          'spec', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'ownerEmail', 'title', 'subject', 'modelId',
+          'status', 'duration', 'notes', 'dateCreated', 'lastModified',
+          'spec', 'auditLog', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == targetId &&
+        isValidId(data.ownerId) &&
+        isValidEmail(data.ownerEmail) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 40 &&
+        data.modelId is string && data.modelId.size() >= 1 && data.modelId.size() <= 40 &&
+        data.status in ['In Progress', 'Completed'] &&
+        data.duration is number && data.duration >= 0 && data.duration <= 8640000 &&
+        data.notes is string && data.notes.size() <= 5000 &&
+        data.dateCreated is number && data.dateCreated > 0 &&
+        data.lastModified is number && data.lastModified > 0 &&
+        isValidSpecObject(data.spec) &&
+        (!('auditLog' in data) || (
+          data.auditLog is list &&
+          data.auditLog.size() <= 80 &&
+          (data.auditLog.size() == 0 || data.auditLog[0] is map)
+        )) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRecord(data, targetId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userEmail', 'planId', 'amountInr', 'currency',
+          'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignature', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'planId', 'amountInr', 'currency',
+          'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignature', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == targetId &&
+        isValidId(data.userId) &&
+        isValidEmail(data.userEmail) &&
+        data.planId == 'pro_monthly' &&
+        data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 100000 &&
+        data.currency == 'INR' &&
+        data.razorpayOrderId is string && data.razorpayOrderId.size() >= 8 && data.razorpayOrderId.size() <= 64 && data.razorpayOrderId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.razorpayPaymentId is string && data.razorpayPaymentId.size() >= 8 && data.razorpayPaymentId.size() <= 64 && data.razorpayPaymentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.razorpaySignature is string && data.razorpaySignature.size() >= 16 && data.razorpaySignature.size() <= 128 && data.razorpaySignature.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.status in ['captured', 'failed'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminEntry(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == targetUid &&
+        isValidEmail(data.email) &&
+        (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidPlatformConfig(data, targetId) {
+      return data.keys().hasAll([
+          'id', 'createLabModel', 'tutorModel', 'freeDailyAiLimit',
+        'proDailyAiLimit', 'allowFreeAiCreate', 'maintenanceMode',
+        'announcementText', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'createLabModel', 'tutorModel', 'freeDailyAiLimit',
+          'proDailyAiLimit', 'allowFreeAiCreate', 'allowRazorpayCheckout',
+          'maintenanceMode', 'announcementText', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.id == 'global' &&
+        targetId == 'global' &&
+        data.createLabModel in ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.5-flash-lite'] &&
+        data.tutorModel in ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.5-flash-lite'] &&
+        data.freeDailyAiLimit is number && data.freeDailyAiLimit >= 0 && data.freeDailyAiLimit <= 10000 &&
+        data.proDailyAiLimit is number && data.proDailyAiLimit >= 1 && data.proDailyAiLimit <= 100000 &&
+        data.allowFreeAiCreate is bool &&
+        (!('allowRazorpayCheckout' in data) || data.allowRazorpayCheckout is bool) &&
+        data.maintenanceMode is bool &&
+        data.announcementText is string && data.announcementText.size() <= 240 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 254)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccessKeyRecord(data, targetId) {
+      return data.keys().hasAll([
+          'id', 'label', 'keyPrefix', 'keyHash', 'scopeUse', 'planTier',
+          'dailyLimit', 'usageCount', 'assignedEmail', 'active',
+          'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'label', 'keyPrefix', 'keyHash', 'scopeUse', 'planTier',
+          'dailyLimit', 'usageCount', 'assignedEmail', 'active',
+          'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == targetId &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+        data.keyPrefix is string && data.keyPrefix.size() >= 4 && data.keyPrefix.size() <= 24 &&
+        data.keyHash is string && data.keyHash.size() == 64 && data.keyHash.matches('^[a-f0-9]{64}$') &&
+        data.scopeUse in ['experiment_generation', 'lab_assistant', 'classroom_batch', 'data_export', 'full_stem_suite'] &&
+        data.planTier in ['free', 'pro_monthly'] &&
+        data.dailyLimit is number && data.dailyLimit >= 1 && data.dailyLimit <= 100000 &&
+        data.usageCount is number && data.usageCount >= 0 && data.usageCount <= 10000000 &&
+        data.assignedEmail is string && data.assignedEmail.size() <= 254 &&
+        data.active is bool &&
+        data.expiresAtMs is number && data.expiresAtMs >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriptionGrant(data, targetId) {
+      return data.keys().hasAll([
+          'id', 'email', 'displayName', 'plan', 'status',
+          'dailyAiLimitOverride', 'expiresAtMs', 'notes', 'grantedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'email', 'displayName', 'plan', 'status',
+          'dailyAiLimitOverride', 'expiresAtMs', 'notes', 'grantedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == targetId &&
+        isValidEmail(data.email) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.plan in ['free', 'pro_monthly'] &&
+        data.status in ['active', 'revoked'] &&
+        data.dailyAiLimitOverride is number && data.dailyAiLimitOverride >= -1 && data.dailyAiLimitOverride <= 100000 &&
+        data.expiresAtMs is number && data.expiresAtMs >= 0 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.grantedBy is string && data.grantedBy.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function matchesActiveGrant(grantId, targetPlan, targetExpiry, targetLimit) {
+      return isValidId(grantId) &&
+        exists(/databases/$(database)/documents/subscription_grants/$(grantId)) &&
+        get(/databases/$(database)/documents/subscription_grants/$(grantId)).data.email == request.auth.token.email &&
+        get(/databases/$(database)/documents/subscription_grants/$(grantId)).data.status == 'active' &&
+        get(/databases/$(database)/documents/subscription_grants/$(grantId)).data.plan == targetPlan &&
+        get(/databases/$(database)/documents/subscription_grants/$(grantId)).data.expiresAtMs == targetExpiry &&
+        get(/databases/$(database)/documents/subscription_grants/$(grantId)).data.dailyAiLimitOverride == targetLimit;
+    }
+
+    // 4. Collection Rules
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(userId) &&
+        isPrimaryAdmin() &&
+        isValidAdminEntry(incoming(), userId);
+      allow delete: if isValidId(userId) && isPrimaryAdmin();
+    }
+
+    match /platform_config/{configId} {
+      allow get: if configId == 'global';
+      allow list: if isAdmin();
+      allow create: if isValidId(configId) &&
+        isAdmin() &&
+        isValidPlatformConfig(incoming(), configId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) &&
+        isAdmin() &&
+        isValidPlatformConfig(incoming(), configId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /access_keys/{keyId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(keyId) &&
+        isAdmin() &&
+        isValidAccessKeyRecord(incoming(), keyId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(keyId) &&
+        isAdmin() &&
+        isValidAccessKeyRecord(incoming(), keyId) &&
+        incoming().id == existing().id &&
+        incoming().keyHash == existing().keyHash &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(keyId) && isAdmin();
+    }
+
+    match /subscription_grants/{grantId} {
+      allow get: if isValidId(grantId) && isVerifiedUser() && (
+        isAdmin() ||
+        existing().email == request.auth.token.email
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        existing().email == request.auth.token.email
+      );
+      allow create: if isValidId(grantId) &&
+        isAdmin() &&
+        isValidSubscriptionGrant(incoming(), grantId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(grantId) &&
+        isAdmin() &&
+        isValidSubscriptionGrant(incoming(), grantId) &&
+        incoming().id == existing().id &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(grantId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().role == 'student' &&
+        incoming().planStatus == 'active' &&
+        incoming().experimentsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastLoginAt == request.time && (
+          (
+            incoming().plan == 'free' &&
+            incoming().planExpiresAtMs == 0 &&
+            (!('dailyAiLimitOverride' in incoming()) || incoming().dailyAiLimitOverride == -1)
+          ) ||
+          (
+            'appliedGrantId' in incoming() &&
+            'dailyAiLimitOverride' in incoming() &&
+            matchesActiveGrant(
+              incoming().appliedGrantId,
+              incoming().plan,
+              incoming().planExpiresAtMs,
+              incoming().dailyAiLimitOverride
+            )
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role && (
+              // Action 1: Profile / Login / Experiment & AI usage counter update
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'displayName', 'lastLoginAt', 'experimentsCount',
+                  'aiRequestsToday', 'aiQuotaDate', 'updatedAt'
+                ]) &&
+                incoming().plan == existing().plan &&
+                incoming().planStatus == existing().planStatus &&
+                incoming().planExpiresAtMs == existing().planExpiresAtMs
+              ) ||
+              // Action 2: Atomic Pro Monthly upgrade paired with captured payment document
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'planStatus', 'planExpiresAtMs', 'lastPaymentId', 'updatedAt']) &&
+                incoming().plan == 'pro_monthly' &&
+                incoming().planStatus == 'active' &&
+                incoming().planExpiresAtMs > 0 &&
+                'lastPaymentId' in incoming() &&
+                existsAfter(/databases/$(database)/documents/payments/$(incoming().lastPaymentId)) &&
+                getAfter(/databases/$(database)/documents/payments/$(incoming().lastPaymentId)).data.userId == request.auth.uid &&
+                getAfter(/databases/$(database)/documents/payments/$(incoming().lastPaymentId)).data.status == 'captured'
+              ) ||
+              // Action 3: Claiming an Admin-issued subscription grant matching verified email
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'plan', 'planStatus', 'planExpiresAtMs',
+                  'dailyAiLimitOverride', 'appliedGrantId', 'updatedAt'
+                ]) &&
+                'appliedGrantId' in incoming() &&
+                'dailyAiLimitOverride' in incoming() &&
+                incoming().planStatus == 'active' &&
+                matchesActiveGrant(
+                  incoming().appliedGrantId,
+                  incoming().plan,
+                  incoming().planExpiresAtMs,
+                  incoming().dailyAiLimitOverride
+                )
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /practicals/{practicalId} {
+      allow get: if isValidId(practicalId) && isVerifiedUser() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(practicalId) &&
+        isVerifiedUser() &&
+        isValidPracticalRecord(incoming(), practicalId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().ownerEmail == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(practicalId) &&
+        isVerifiedUser() &&
+        isValidPracticalRecord(incoming(), practicalId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subject', 'modelId', 'status', 'duration',
+              'notes', 'lastModified', 'spec', 'auditLog', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(practicalId) && isVerifiedUser() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isVerifiedUser() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(paymentId) &&
+        isVerifiedUser() &&
+        isValidPaymentRecord(incoming(), paymentId) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update, delete: if isValidId(paymentId) && isAdmin();
+    }
+  }
+}

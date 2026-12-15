@@ -1,0 +1,29 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.zip
+
+# Logs & OS files
+.DS_Store
+Thumbs.db
+*.log
+
+# Environment & credentials (never commit secrets)
+.env*
+!.env.example
+firebase-applet-config.json
+*service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+.firebase/
+
+# Runtime local CMS / trial data
+data/
+
+# Local IDE & agent workspace state
+.agents/
+.antigravity/
+.aistudio/
+.vscode/.skills/
