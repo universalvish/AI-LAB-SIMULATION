@@ -26,6 +26,7 @@ export interface SecretSlotStatus {
 
 export interface SystemStatusInfo {
   geminiConfigured: boolean;
+  manualTestingMode?: boolean;
   smtpConfigured: boolean;
   websiteGmailMasked: string | null;
   supportEmail?: string;
@@ -246,10 +247,18 @@ export function SettingsOpenSourceView({
               <span
                 className={cn(
                   'text-[11px] font-mono font-bold',
-                  systemStatus?.geminiConfigured ? 'text-emerald-600' : 'text-amber-600'
+                  systemStatus?.manualTestingMode
+                    ? 'text-amber-600'
+                    : systemStatus?.geminiConfigured
+                      ? 'text-emerald-600'
+                      : 'text-amber-600'
                 )}
               >
-                {systemStatus?.geminiConfigured ? 'ACTIVE' : 'SET IN SECRETS'}
+                {systemStatus?.manualTestingMode
+                  ? 'PAUSED FOR TESTING'
+                  : systemStatus?.geminiConfigured
+                    ? 'ACTIVE'
+                    : 'SET IN SECRETS'}
               </span>
             </div>
 
@@ -303,10 +312,18 @@ export function SettingsOpenSourceView({
               <span
                 className={cn(
                   'text-[11px] font-mono font-bold shrink-0',
-                  systemStatus?.smtpConfigured ? 'text-emerald-600' : 'text-amber-600'
+                  systemStatus?.manualTestingMode
+                    ? 'text-amber-600'
+                    : systemStatus?.smtpConfigured
+                      ? 'text-emerald-600'
+                      : 'text-amber-600'
                 )}
               >
-                {systemStatus?.smtpConfigured ? 'ACTIVE' : 'NOT CONFIGURED'}
+                {systemStatus?.manualTestingMode
+                  ? 'PAUSED FOR TESTING'
+                  : systemStatus?.smtpConfigured
+                    ? 'ACTIVE'
+                    : 'NOT CONFIGURED'}
               </span>
             </div>
           </div>

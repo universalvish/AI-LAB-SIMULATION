@@ -277,6 +277,7 @@ export interface PlatformConfigRecord {
   proDailyAiLimit: number;
   allowFreeAiCreate: boolean;
   maintenanceMode: boolean;
+  manualTestingMode: boolean;
   announcementText: string;
   updatedBy?: string;
   updatedAt?: unknown;

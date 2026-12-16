@@ -274,6 +274,21 @@ function getFirebaseAdminAuth() {
   return getAdminAuth(adminApp);
 }
 
+async function isManualTestingModeEnabled(): Promise<boolean> {
+  try {
+    const cfg = loadFirebaseAppletConfig();
+    if (!cfg?.projectId) return false;
+    const adminApp = getApps().length ? getApp() : initializeAdminApp({ projectId: cfg.projectId });
+    const db = cfg.firestoreDatabaseId
+      ? getAdminFirestore(adminApp, cfg.firestoreDatabaseId)
+      : getAdminFirestore(adminApp);
+    const snap = await db.doc('platform_config/global').get();
+    return snap.exists && snap.data()?.manualTestingMode === true;
+  } catch {
+    return false;
+  }
+}
+
 async function verifyBearerUser(req: express.Request): Promise<DecodedIdToken | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
@@ -1045,6 +1060,11 @@ async function startServer() {
    * - For Users (Sign In or Sign Up), sends 6-digit one-time OTP valid for 3 minutes.
    */
   app.post('/api/auth/send-login-otp', async (req, res) => {
+    if (await isManualTestingModeEnabled()) {
+      return res.status(503).json({
+        error: 'Manual testing mode is enabled. Email OTP delivery is paused.'
+      });
+    }
     try {
       const rate = checkAuthEmailRateLimit(`otp-send:${getClientIp(req)}`);
       if (!rate.allowed) {
@@ -1382,13 +1402,14 @@ async function startServer() {
   /**
    * Public read-only server capability & secret slot status (never leaks secret values).
    */
-  app.get('/api/system-status', (_req, res) => {
+  app.get('/api/system-status', async (_req, res) => {
     const smtp = getSmtpConfig();
     const senderEmail = getEmailSenderAddress(smtp);
     const firebaseCfg = loadFirebaseAppletConfig();
 
     res.json({
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      manualTestingMode: await isManualTestingModeEnabled(),
       smtpConfigured: hasEmailDeliveryConfigured(),
       smtpHost: smtp.host,
       smtpPort: smtp.port,
@@ -1427,6 +1448,9 @@ async function startServer() {
    * Requires Firebase ID Token; uses Brevo HTTPS delivery or configured SMTP credentials.
    */
   app.post('/api/notify-signin', async (req, res) => {
+    if (await isManualTestingModeEnabled()) {
+      return res.status(503).json({ error: 'Manual testing mode is enabled. Email notifications are paused.' });
+    }
     try {
       const rate = checkAuthEmailRateLimit(`signin:${getClientIp(req)}`);
       if (!rate.allowed) {
@@ -1583,6 +1607,9 @@ async function startServer() {
    * Admin-only test email route for the configured mail provider.
    */
   app.post('/api/admin/test-email', async (req, res) => {
+    if (await isManualTestingModeEnabled()) {
+      return res.status(503).json({ error: 'Manual testing mode is enabled. Email testing is paused.' });
+    }
     try {
       const rate = checkAuthEmailRateLimit(`admin-email:${getClientIp(req)}`);
       if (!rate.allowed) {
@@ -1622,6 +1649,11 @@ async function startServer() {
    * Context-Aware Command & All-Domain Experiment Generator Pipeline
    */
   app.post('/api/lab-command', async (req, res) => {
+    if (await isManualTestingModeEnabled()) {
+      return res.status(503).json({
+        error: 'Manual testing mode is enabled. Gemini AI generation is paused.'
+      });
+    }
     try {
       const decoded = hasBearerHeader(req) ? await verifyBearerUser(req) : null;
       if (hasBearerHeader(req) && !decoded) {
@@ -2118,6 +2150,11 @@ User Message: "${message.trim()}"`,
    * into the user's or admin's selected language while preserving all simulation state.
    */
   app.post('/api/lab-translate', async (req, res) => {
+    if (await isManualTestingModeEnabled()) {
+      return res.status(503).json({
+        error: 'Manual testing mode is enabled. Gemini AI translation is paused.'
+      });
+    }
     try {
       const decoded = hasBearerHeader(req) ? await verifyBearerUser(req) : null;
       if (hasBearerHeader(req) && !decoded) {

@@ -179,6 +179,7 @@ export function AdminDashboardView({
         proDailyAiLimit: configForm.proDailyAiLimit,
         allowFreeAiCreate: configForm.allowFreeAiCreate,
         maintenanceMode: configForm.maintenanceMode,
+        manualTestingMode: configForm.manualTestingMode,
         announcementText: configForm.announcementText
       });
       setConfigForm(saved);
@@ -983,6 +984,25 @@ export function AdminDashboardView({
                     className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-xs outline-none focus:border-[#2563EB]"
                   />
                 </div>
+
+                <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Manual Testing Mode
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Temporarily blocks Gemini AI, email OTP, and external paid API calls
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={configForm.manualTestingMode}
+                    onChange={e =>
+                      setConfigForm(prev => ({ ...prev, manualTestingMode: e.target.checked }))
+                    }
+                    className="w-4 h-4 accent-[#F59E0B]"
+                  />
+                </label>
 
                 <label className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer">
                   <div>

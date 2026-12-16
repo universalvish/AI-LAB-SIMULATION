@@ -36,6 +36,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfigRecord = {
   proDailyAiLimit: 100,
   allowFreeAiCreate: true,
   maintenanceMode: false,
+  manualTestingMode: false,
   announcementText: '',
   updatedBy: ''
 };
@@ -112,6 +113,7 @@ export async function savePlatformConfig(
     proDailyAiLimit: Math.max(1, Math.min(100000, Math.round(Number(config.proDailyAiLimit) || 1))),
     allowFreeAiCreate: Boolean(config.allowFreeAiCreate),
     maintenanceMode: Boolean(config.maintenanceMode),
+    manualTestingMode: Boolean(config.manualTestingMode),
     announcementText: String(config.announcementText || '').trim().slice(0, 240),
     updatedBy: (adminUser.email || '').slice(0, 254),
     updatedAt: serverTimestamp()
