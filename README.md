@@ -253,7 +253,7 @@ The included `render.yaml` configures a free Render web service:
 
 1. Push the project to your GitHub repository and create a Render Blueprint from `render.yaml`.
 2. In Firebase Console, enable the Email/Password and Google sign-in providers, create Firestore, and add your Render `onrender.com` hostname to Firebase Authentication's authorized domains.
-3. Configure the required environment variables below in Render. The Firebase web settings are used at build time to generate the ignored `firebase-applet-config.json`; the file is not committed.
+3. Configure the required environment variables below in Render. The Firebase web settings are used at build time to generate the ignored `firebase-applet-config.json`; the file is not committed. The build rejects the example template values so placeholder credentials cannot produce a misleading deployment.
 4. Configure either a verified sender/API key for an HTTPS email provider or your SMTP host, port, credentials, and authorized sender. Render free services may block SMTP ports; verify provider connectivity or use an HTTPS email API. Deploy the service and check `/api/health`.
 5. Deploy the Firestore security rules from your trusted local project checkout with `firebase deploy --only firestore:rules`.
 
