@@ -3,13 +3,18 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "build:render": "node scripts/generate-firebase-config.mjs && npm run build",
     "start": "node dist/server.cjs",
     "clean": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('server.js',{force:true});\"",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "lint:rules": "eslint firestore.rules",
+    "verify": "npm run lint && npm run lint:rules && npm run build"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

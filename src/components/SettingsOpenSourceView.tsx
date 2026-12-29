@@ -210,8 +210,8 @@ export function SettingsOpenSourceView({
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 All private keys (<code className="font-mono">GEMINI_API_KEY</code>,{' '}
-                <code className="font-mono">Brevo Email API</code> (or optional SMTP credentials) live exclusively on the server in{' '}
-                <span className="font-semibold text-slate-800 dark:text-slate-200">Settings &gt; Secrets</span> — never entered or stored in browser fields.
+                <code className="font-mono">Brevo Email API</code> or optional SMTP credentials) live exclusively on the server via{' '}
+                <span className="font-semibold text-slate-800 dark:text-slate-200">environment variables</span> — never entered or stored in browser fields.
               </p>
             </div>
             {onRecheckConnectivity && (
@@ -258,7 +258,7 @@ export function SettingsOpenSourceView({
                   ? 'PAUSED FOR TESTING'
                   : systemStatus?.geminiConfigured
                     ? 'ACTIVE'
-                    : 'SET IN SECRETS'}
+                    : 'NOT CONFIGURED'}
               </span>
             </div>
 

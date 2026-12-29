@@ -1,8 +1,6 @@
 {
   "firestore": {
-    "databaseId": "ai-studio-remixsynapselab-05bbd948-5c6d-42b7-abfb-7b1267061729",
-    "rules": "firestore.rules",
-    "edition": "ENTERPRISE",
-    "dataAccessMode": "FIRESTORE_NATIVE"
+    "database": "ai-studio-remixsynapselab-05bbd948-5c6d-42b7-abfb-7b1267061729",
+    "rules": "firestore.rules"
   }
 }

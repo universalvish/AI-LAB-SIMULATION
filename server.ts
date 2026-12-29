@@ -256,13 +256,21 @@ interface FirebaseAppletConfig {
 function loadFirebaseAppletConfig(): FirebaseAppletConfig | null {
   try {
     const cfgPath = path.join(process.cwd(), 'firebase-applet-config.json');
-    if (!fs.existsSync(cfgPath)) return null;
-    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as FirebaseAppletConfig;
-    if (!raw?.projectId || raw.projectId === 'remixed-project-id') return null;
-    return raw;
+    if (fs.existsSync(cfgPath)) {
+      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as FirebaseAppletConfig;
+      if (raw?.projectId && raw.projectId !== 'remixed-project-id') return raw;
+    }
   } catch {
-    return null;
+    // Fall through to environment variables
   }
+  const envProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (envProjectId && envProjectId !== 'your-firebase-project-id') {
+    return {
+      projectId: envProjectId,
+      firestoreDatabaseId: process.env.FIRESTORE_DATABASE_ID?.trim() || undefined
+    };
+  }
+  return null;
 }
 
 function getFirebaseAdminAuth() {
@@ -274,7 +282,33 @@ function getFirebaseAdminAuth() {
   return getAdminAuth(adminApp);
 }
 
+let manualTestingCache: { value: boolean; expiresAtMs: number } | null = null;
+let adminFirestoreBackoffUntilMs = 0;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Firestore Admin timeout')), ms);
+    promise.then(
+      val => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      err => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function isManualTestingModeEnabled(): Promise<boolean> {
+  const now = Date.now();
+  if (manualTestingCache && now < manualTestingCache.expiresAtMs) {
+    return manualTestingCache.value;
+  }
+  if (now < adminFirestoreBackoffUntilMs) {
+    return false;
+  }
   try {
     const cfg = loadFirebaseAppletConfig();
     if (!cfg?.projectId) return false;
@@ -282,11 +316,23 @@ async function isManualTestingModeEnabled(): Promise<boolean> {
     const db = cfg.firestoreDatabaseId
       ? getAdminFirestore(adminApp, cfg.firestoreDatabaseId)
       : getAdminFirestore(adminApp);
-    const snap = await db.doc('platform_config/global').get();
-    return snap.exists && snap.data()?.manualTestingMode === true;
+    const snap = await withTimeout(db.doc('platform_config/global').get(), 2000);
+    const enabled = snap.exists && snap.data()?.manualTestingMode === true;
+    manualTestingCache = { value: enabled, expiresAtMs: now + 15_000 };
+    return enabled;
   } catch {
+    adminFirestoreBackoffUntilMs = now + 5 * 60_000;
     return false;
   }
+}
+
+function parseGeminiJson<T = any>(rawText: string | undefined): T {
+  const cleaned = (rawText || '{}')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned || '{}') as T;
 }
 
 async function verifyBearerUser(req: express.Request): Promise<DecodedIdToken | null> {
@@ -321,6 +367,7 @@ function escapeHtml(raw: string): string {
 async function isVerifiedAdminToken(decoded: DecodedIdToken | null): Promise<boolean> {
   if (!decoded || !decoded.email_verified || !decoded.email) return false;
   if (decoded.email.toLowerCase() === PRIMARY_ADMIN_EMAIL) return true;
+  if (Date.now() < adminFirestoreBackoffUntilMs) return false;
   try {
     const cfg = loadFirebaseAppletConfig();
     if (!cfg?.projectId) return false;
@@ -328,9 +375,10 @@ async function isVerifiedAdminToken(decoded: DecodedIdToken | null): Promise<boo
     const db = cfg.firestoreDatabaseId
       ? getAdminFirestore(adminApp, cfg.firestoreDatabaseId)
       : getAdminFirestore(adminApp);
-    const snap = await db.doc(`admins/${decoded.uid}`).get();
+    const snap = await withTimeout(db.doc(`admins/${decoded.uid}`).get(), 2000);
     return snap.exists;
   } catch {
+    adminFirestoreBackoffUntilMs = Date.now() + 5 * 60_000;
     return false;
   }
 }
@@ -490,7 +538,7 @@ async function startServer() {
     string,
     { email: string; purpose: OtpPurpose; verifiedAtMs: number; expiresAtMs: number }
   >();
-  const otpSecretSalt = crypto.randomBytes(16).toString('hex');
+  const otpSecretSalt = process.env.OTP_SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
   function parseCookies(req: express.Request): Record<string, string> {
     const raw = req.headers.cookie;
@@ -1750,7 +1798,7 @@ async function startServer() {
       const aiClient = getAiClient();
       if (!aiClient) {
         return res.status(503).json({
-          error: 'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets.'
+          error: 'GEMINI_API_KEY is not configured on the server. Set it in .env (local) or your hosting environment variables.'
         });
       }
 
@@ -1818,7 +1866,7 @@ User Message: "${message.trim()}"`,
         }
       });
 
-      const proposal = JSON.parse((aiResponse.text || '{}').trim());
+      const proposal = parseGeminiJson<any>(aiResponse.text);
       const intent = String(proposal.intent || 'QUESTION').toUpperCase();
       incrementServerUserDailyAiCount(decoded.uid);
 
@@ -2219,7 +2267,7 @@ ${JSON.stringify({
         }
       });
 
-      const translated = JSON.parse((aiResponse.text || '{}').trim());
+      const translated = parseGeminiJson<any>(aiResponse.text);
       if (translated && translated.aim && translated.theory) {
         labTranslationCache.set(cacheKey, translated);
         return res.json({ language: lang.code, translated, cached: false });

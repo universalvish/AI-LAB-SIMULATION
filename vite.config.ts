@@ -8,7 +8,17 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss()],
     build: {
       outDir: 'dist',
-      emptyOutDir: true
+      emptyOutDir: true,
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'firebase-vendor': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+            'charts-vendor': ['recharts', 'd3'],
+            'export-vendor': ['jspdf', 'html2canvas', 'jszip'],
+            'ui-vendor': ['lucide-react', 'framer-motion']
+          }
+        }
+      }
     },
     resolve: {
       alias: {

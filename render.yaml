@@ -9,6 +9,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: OTP_SESSION_SECRET
+        generateValue: true
       - key: FIREBASE_API_KEY
         sync: false
       - key: FIREBASE_PROJECT_ID
