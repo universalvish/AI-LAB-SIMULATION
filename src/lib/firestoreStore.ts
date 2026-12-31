@@ -129,9 +129,10 @@ export async function savePlatformConfig(
 
 async function findActiveGrantForUser(email: string): Promise<SubscriptionGrantRecord | null> {
   try {
+    const normalizedEmail = email.trim().toLowerCase();
     const q = query(
       collection(db, 'subscription_grants'),
-      where('email', '==', email),
+      where('email', '==', normalizedEmail),
       limit(5)
     );
     const snap = await getDocs(q);

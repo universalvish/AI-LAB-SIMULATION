@@ -173,7 +173,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'createLabModel', 'tutorModel', 'freeDailyAiLimit',
           'proDailyAiLimit', 'allowFreeAiCreate', 'allowRazorpayCheckout',
-          'maintenanceMode', 'announcementText', 'updatedBy', 'updatedAt'
+          'maintenanceMode', 'manualTestingMode', 'announcementText',
+          'updatedBy', 'updatedAt'
         ]) &&
         data.id == 'global' &&
         targetId == 'global' &&
@@ -184,6 +185,7 @@ service cloud.firestore {
         data.allowFreeAiCreate is bool &&
         (!('allowRazorpayCheckout' in data) || data.allowRazorpayCheckout is bool) &&
         data.maintenanceMode is bool &&
+        (!('manualTestingMode' in data) || data.manualTestingMode is bool) &&
         data.announcementText is string && data.announcementText.size() <= 240 &&
         (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 254)) &&
         data.updatedAt is timestamp;

@@ -248,6 +248,124 @@ function incrementServerUserDailyAiCount(uid: string): number {
   return nextCount;
 }
 
+const DEFAULT_FREE_DAILY_AI_LIMIT = 10;
+const DEFAULT_PRO_DAILY_AI_LIMIT = 100;
+const inFlightAiRequestsByUid = new Map<string, number>();
+
+interface CachedPlatformLimits {
+  freeDailyAiLimit: number;
+  proDailyAiLimit: number;
+  expiresAtMs: number;
+}
+let platformLimitsCache: CachedPlatformLimits | null = null;
+
+async function getServerDailyAiLimitForUser(uid: string): Promise<number> {
+  const now = Date.now();
+  let freeLimit = DEFAULT_FREE_DAILY_AI_LIMIT;
+  let proLimit = DEFAULT_PRO_DAILY_AI_LIMIT;
+  let userOverride: number | null = null;
+  let userIsPro = false;
+
+  if (platformLimitsCache && now < platformLimitsCache.expiresAtMs) {
+    freeLimit = platformLimitsCache.freeDailyAiLimit;
+    proLimit = platformLimitsCache.proDailyAiLimit;
+  } else if (now >= adminFirestoreBackoffUntilMs) {
+    try {
+      const cfg = loadFirebaseAppletConfig();
+      if (cfg?.projectId) {
+        const adminApp = getApps().length ? getApp() : initializeAdminApp({ projectId: cfg.projectId });
+        const db = cfg.firestoreDatabaseId
+          ? getAdminFirestore(adminApp, cfg.firestoreDatabaseId)
+          : getAdminFirestore(adminApp);
+        const configSnap = await withTimeout(db.doc('platform_config/global').get(), 2000);
+        if (configSnap.exists) {
+          const data = configSnap.data();
+          if (typeof data?.freeDailyAiLimit === 'number' && Number.isFinite(data.freeDailyAiLimit)) {
+            freeLimit = Math.max(0, Math.min(10000, Math.round(data.freeDailyAiLimit)));
+          }
+          if (typeof data?.proDailyAiLimit === 'number' && Number.isFinite(data.proDailyAiLimit)) {
+            proLimit = Math.max(1, Math.min(100000, Math.round(data.proDailyAiLimit)));
+          }
+        }
+        platformLimitsCache = {
+          freeDailyAiLimit: freeLimit,
+          proDailyAiLimit: proLimit,
+          expiresAtMs: now + 15_000
+        };
+      }
+    } catch {
+      adminFirestoreBackoffUntilMs = now + 5 * 60_000;
+    }
+  }
+
+  if (now >= adminFirestoreBackoffUntilMs) {
+    try {
+      const cfg = loadFirebaseAppletConfig();
+      if (cfg?.projectId) {
+        const adminApp = getApps().length ? getApp() : initializeAdminApp({ projectId: cfg.projectId });
+        const db = cfg.firestoreDatabaseId
+          ? getAdminFirestore(adminApp, cfg.firestoreDatabaseId)
+          : getAdminFirestore(adminApp);
+        const userSnap = await withTimeout(db.doc(`users/${uid}`).get(), 2000);
+        if (userSnap.exists) {
+          const profile = userSnap.data();
+          if (
+            typeof profile?.dailyAiLimitOverride === 'number' &&
+            Number.isFinite(profile.dailyAiLimitOverride) &&
+            profile.dailyAiLimitOverride >= 0
+          ) {
+            userOverride = Math.round(profile.dailyAiLimitOverride);
+          }
+          userIsPro =
+            profile?.plan === 'pro_monthly' &&
+            profile?.planStatus === 'active' &&
+            (profile?.planExpiresAtMs === 0 || Number(profile?.planExpiresAtMs) > now);
+        }
+      }
+    } catch {
+      adminFirestoreBackoffUntilMs = now + 5 * 60_000;
+    }
+  }
+
+  if (userOverride !== null) return userOverride;
+  if (userIsPro) return proLimit;
+
+  const trialEntry = readUserTrials()[uid];
+  if (trialEntry && trialEntry.expiresAtMs > now && Number.isFinite(trialEntry.dailyAiLimit)) {
+    return Math.max(1, Math.round(trialEntry.dailyAiLimit));
+  }
+
+  return freeLimit;
+}
+
+async function reserveDailyAiQuota(uid: string): Promise<{
+  allowed: boolean;
+  usedToday: number;
+  dailyLimit: number;
+  release: () => void;
+}> {
+  const dailyLimit = await getServerDailyAiLimitForUser(uid);
+  const usedToday = getServerUserDailyAiCount(uid);
+  const inFlight = inFlightAiRequestsByUid.get(uid) || 0;
+  if (usedToday + inFlight >= dailyLimit) {
+    return { allowed: false, usedToday, dailyLimit, release: () => {} };
+  }
+  inFlightAiRequestsByUid.set(uid, inFlight + 1);
+  let released = false;
+  return {
+    allowed: true,
+    usedToday,
+    dailyLimit,
+    release: () => {
+      if (released) return;
+      released = true;
+      const current = inFlightAiRequestsByUid.get(uid) || 0;
+      if (current <= 1) inFlightAiRequestsByUid.delete(uid);
+      else inFlightAiRequestsByUid.set(uid, current - 1);
+    }
+  };
+}
+
 interface FirebaseAppletConfig {
   projectId?: string;
   firestoreDatabaseId?: string;
@@ -549,7 +667,12 @@ async function startServer() {
       if (idx <= 0) continue;
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
-      if (k) out[k] = decodeURIComponent(v);
+      if (!k) continue;
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
     }
     return out;
   }
@@ -1089,6 +1212,9 @@ async function startServer() {
       const decoded = await verifyBearerUser(req);
       if (!(await isVerifiedAdminToken(decoded))) {
         return res.status(403).json({ error: 'Verified administrator privileges required.' });
+      }
+      if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+        return res.status(400).json({ error: 'JSON object body is required.' });
       }
       const next = sanitizeSiteConfig({
         ...(req.body as Partial<SiteControlConfig>),
@@ -1721,6 +1847,16 @@ async function startServer() {
         });
       }
 
+      const rawBody = req.body && typeof req.body === 'object' ? (req.body as {
+        labSpec?: LabSpec;
+        message?: string;
+        selectedComponentId?: string | null;
+        forcedTargetId?: string;
+        confirmedPatch?: PatchOperation;
+        modeHint?: 'auto' | 'create';
+        preferredModel?: string;
+        preferredLanguage?: string;
+      }) : {};
       const {
         labSpec,
         message,
@@ -1730,18 +1866,12 @@ async function startServer() {
         modeHint,
         preferredModel,
         preferredLanguage
-      } = req.body as {
-        labSpec?: LabSpec;
-        message?: string;
-        selectedComponentId?: string | null;
-        forcedTargetId?: string;
-        confirmedPatch?: PatchOperation;
-        modeHint?: 'auto' | 'create';
-        preferredModel?: string;
-        preferredLanguage?: string;
-      };
+      } = rawBody;
 
       if (confirmedPatch && labSpec) {
+        if (!Array.isArray(labSpec.components) || !Array.isArray(labSpec.connections) || !Array.isArray(labSpec.controls)) {
+          return res.status(400).json({ error: 'Invalid labSpec payload.' });
+        }
         const validation = validatePatch(confirmedPatch, labSpec);
         const now = Date.now();
         if (!validation.valid) {
@@ -1802,6 +1932,15 @@ async function startServer() {
         });
       }
 
+      const quota = await reserveDailyAiQuota(decoded.uid);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          error: `Your daily AI limit (${quota.dailyLimit}) has been reached. Try again tomorrow.`,
+          usedToday: quota.usedToday,
+          dailyLimit: quota.dailyLimit
+        });
+      }
+
       const contextSummary = labSpec
         ? {
             labId: labSpec.labId,
@@ -1854,17 +1993,22 @@ Allowed intents:
           ? preferredModel
           : 'gemini-4-hydrogen';
 
-      const aiResponse = await aiClient.models.generateContent({
-        model: selectedModel,
-        contents: `Mode hint: ${modeHint || 'auto'}
+      let aiResponse;
+      try {
+        aiResponse = await aiClient.models.generateContent({
+          model: selectedModel,
+          contents: `Mode hint: ${modeHint || 'auto'}
 Active LabSpec Context: ${JSON.stringify(contextSummary)}
 User Message: "${message.trim()}"`,
-        config: {
-          systemInstruction: systemPrompt,
-          responseMimeType: 'application/json',
-          responseSchema: aiIntentSchema
-        }
-      });
+          config: {
+            systemInstruction: systemPrompt,
+            responseMimeType: 'application/json',
+            responseSchema: aiIntentSchema
+          }
+        });
+      } finally {
+        quota.release();
+      }
 
       const proposal = parseGeminiJson<any>(aiResponse.text);
       const intent = String(proposal.intent || 'QUESTION').toUpperCase();
@@ -2204,15 +2348,29 @@ User Message: "${message.trim()}"`,
       });
     }
     try {
-      const decoded = hasBearerHeader(req) ? await verifyBearerUser(req) : null;
-      if (hasBearerHeader(req) && !decoded) {
-        return res.status(401).json({ error: 'Invalid authentication token.' });
+      const decoded = await verifyBearerUser(req);
+      if (!decoded || !decoded.uid) {
+        return res.status(401).json({
+          error: 'Valid authentication token is required to translate lab explanations.'
+        });
+      }
+      if (!decoded.email_verified) {
+        return res.status(403).json({
+          error: 'Please verify your email address before translating lab explanations.'
+        });
       }
 
-      const { labSpec, targetLanguage } = req.body as {
-        labSpec?: LabSpec;
-        targetLanguage?: string;
-      };
+      const rate = checkAiRateLimit(`translate:uid:${decoded.uid}`);
+      if (!rate.allowed) {
+        return res.status(429).json({
+          error: `Rate limit reached. Please wait ${rate.retryAfterSec}s before requesting more translations.`
+        });
+      }
+
+      const { labSpec, targetLanguage } =
+        req.body && typeof req.body === 'object'
+          ? (req.body as { labSpec?: LabSpec; targetLanguage?: string })
+          : {};
       if (!labSpec || !targetLanguage) {
         return res.status(400).json({ error: 'labSpec and targetLanguage are required.' });
       }
@@ -2228,6 +2386,15 @@ User Message: "${message.trim()}"`,
       if (!aiClient) {
         return res.status(503).json({
           error: 'GEMINI_API_KEY is required on the server to translate lab explanations.'
+        });
+      }
+
+      const quota = await reserveDailyAiQuota(decoded.uid);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          error: `Your daily AI limit (${quota.dailyLimit}) has been reached. Try again tomorrow.`,
+          usedToday: quota.usedToday,
+          dailyLimit: quota.dailyLimit
         });
       }
 
@@ -2248,9 +2415,11 @@ User Message: "${message.trim()}"`,
         required: ['labName', 'subtitle', 'aim', 'theory', 'procedure', 'result', 'vivaQuestions']
       };
 
-      const aiResponse = await aiClient.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Translate this STEM laboratory explanation accurately into ${lang.name} (${lang.nativeName}). Keep mathematical equations, chemical formulas (H2O, NaOH, PV=nRT), and SI units accurate:
+      let aiResponse;
+      try {
+        aiResponse = await aiClient.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Translate this STEM laboratory explanation accurately into ${lang.name} (${lang.nativeName}). Keep mathematical equations, chemical formulas (H2O, NaOH, PV=nRT), and SI units accurate:
 ${JSON.stringify({
   labName: labSpec.labName,
   subtitle: labSpec.subtitle || '',
@@ -2260,15 +2429,19 @@ ${JSON.stringify({
   result: labSpec.result,
   vivaQuestions: labSpec.vivaQuestions
 })}`,
-        config: {
-          systemInstruction: `You are a scientific STEM translator. Output ONLY valid JSON in ${lang.name} (${lang.nativeName}).`,
-          responseMimeType: 'application/json',
-          responseSchema: translationSchema
-        }
-      });
+          config: {
+            systemInstruction: `You are a scientific STEM translator. Output ONLY valid JSON in ${lang.name} (${lang.nativeName}).`,
+            responseMimeType: 'application/json',
+            responseSchema: translationSchema
+          }
+        });
+      } finally {
+        quota.release();
+      }
 
       const translated = parseGeminiJson<any>(aiResponse.text);
       if (translated && translated.aim && translated.theory) {
+        incrementServerUserDailyAiCount(decoded.uid);
         labTranslationCache.set(cacheKey, translated);
         return res.json({ language: lang.code, translated, cached: false });
       }
@@ -2301,8 +2474,8 @@ ${JSON.stringify({
         /^firebase-applet-config\.json$/i,
         /service-account.*\.json$/i,
         /firebase-adminsdk.*\.json$/i,
-        /\.pem$/i,
-        /\.key$/i,
+        /credentials.*\.json$/i,
+        /\.(pem|key|p12|pfx|jks)$/i,
         /\.log$/i,
         /\.zip$/i,
         /^(Thumbs\.db|\.DS_Store)$/i

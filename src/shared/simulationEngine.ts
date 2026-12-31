@@ -61,18 +61,25 @@ function evaluateUniversalFormula(
   formula: UniversalOutputFormula,
   paramValues: number[]
 ): number {
-  const x = paramValues[formula.xIndex] ?? 1;
-  const y = formula.yIndex !== undefined ? paramValues[formula.yIndex] ?? 1 : 1;
-  const xp = formula.xPower ?? 1;
-  const yp = formula.yPower ?? 1;
+  const safePow = (base: number, exp: number): number => {
+    const res = Math.pow(base, exp);
+    if (Number.isFinite(res)) return res;
+    const absRes = Math.pow(Math.abs(base), exp);
+    return Number.isFinite(absRes) ? absRes : 0;
+  };
+  const x = Number.isFinite(paramValues[formula.xIndex]) ? paramValues[formula.xIndex] : 1;
+  const rawY = formula.yIndex !== undefined ? paramValues[formula.yIndex] : 1;
+  const y = Number.isFinite(rawY) ? rawY : 1;
+  const xp = Number.isFinite(formula.xPower) ? (formula.xPower as number) : 1;
+  const yp = Number.isFinite(formula.yPower) ? (formula.yPower as number) : 1;
   const k = isFinite(formula.coefficient) ? formula.coefficient : 1;
 
   if (formula.mode === 'ratio') {
-    const denom = Math.pow(Math.max(1e-4, Math.abs(y)), yp);
-    return k * (Math.pow(x, xp) / denom);
+    const denom = Math.max(1e-4, Math.abs(safePow(Math.max(1e-4, Math.abs(y)), yp)));
+    return k * (safePow(x, xp) / denom);
   }
   if (formula.mode === 'power') {
-    return k * Math.pow(x, xp);
+    return k * safePow(x, xp);
   }
   if (formula.mode === 'exponential_decay') {
     return k * Math.exp(-Math.abs(x) * Math.max(0.01, Math.abs(yp)));
@@ -80,7 +87,7 @@ function evaluateUniversalFormula(
   if (formula.mode === 'sum') {
     return k * (x + y);
   }
-  return k * Math.pow(x, xp) * Math.pow(y, yp);
+  return k * safePow(x, xp) * safePow(y, yp);
 }
 
 export function runDeterministicSimulation(spec: LabSpec): LabOutput[] {
@@ -178,7 +185,7 @@ export function runDeterministicSimulation(spec: LabSpec): LabOutput[] {
     const angleDeg = numProp(spec, 'pendulum_bob', 'initialAngle', 25);
     const gravity = numProp(spec, 'environment', 'gravity', 9.81);
 
-    const period = 2 * Math.PI * Math.sqrt(length / Math.max(0.1, gravity));
+    const period = 2 * Math.PI * Math.sqrt(Math.max(0, length) / Math.max(0.1, gravity));
     const frequency = 1 / period;
     const rad = (angleDeg * Math.PI) / 180;
     const maxSpeed = Math.sqrt(Math.max(0, 2 * gravity * length * (1 - Math.cos(rad))));
@@ -220,7 +227,7 @@ export function runDeterministicSimulation(spec: LabSpec): LabOutput[] {
     const x0 = numProp(spec, 'spring', 'displacement', 0.5);
     const mass = numProp(spec, 'mass_block', 'mass', 1.5);
 
-    const period = 2 * Math.PI * Math.sqrt(mass / Math.max(0.1, k));
+    const period = 2 * Math.PI * Math.sqrt(Math.max(0, mass) / Math.max(0.1, k));
     const frequency = 1 / period;
     const restoringForce = -k * x0;
     const elasticEnergy = 0.5 * k * x0 * x0;
@@ -582,10 +589,11 @@ export function generateCharacteristicSeries(spec: LabSpec): Record<string, numb
     const span = Math.max(1, max - min);
     const curve = spec.simulation.universalConfig?.curveMode || 'linear';
     const baseOut = spec.outputs[0]?.value ?? 10;
-    const activeX = Number(
+    const rawActiveX = Number(
       spec.components.find(c => c.id === ctrl0?.componentId)?.properties?.[ctrl0?.property || 'value'] ??
         (min + max) / 2
     );
+    const activeX = Number.isFinite(rawActiveX) ? rawActiveX : (min + max) / 2;
     const normBase = Math.max(0.1, Math.abs(activeX));
     const pts: Record<string, number>[] = [];
     for (let i = 0; i <= 16; i++) {
